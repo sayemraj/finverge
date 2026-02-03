@@ -8,6 +8,8 @@ import {
   TouchableOpacity,
   Alert,
   Dimensions,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
@@ -16,8 +18,7 @@ import * as Haptics from 'expo-haptics';
 import { GlassCard } from '../components/GlassCard';
 import { GlassButton } from '../components/GlassButton';
 import { Colors, Spacing, Typography, BorderRadius } from '../constants/theme';
-import { loadTransactions, saveTransactions } from '../utils/storage';
-import { Transaction } from '../types';
+import { useApp } from '../context/AppContext';
 
 const { width } = Dimensions.get('window');
 
@@ -41,6 +42,7 @@ const CATEGORIES = {
 };
 
 export default function TransactionLogger() {
+  const { addTransaction } = useApp();
   const [type, setType] = useState<'income' | 'expense'>('expense');
   const [amount, setAmount] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('Food');
@@ -68,19 +70,13 @@ export default function TransactionLogger() {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
 
     try {
-      const transactions = await loadTransactions();
-      const newTransaction: Transaction = {
-        id: Date.now().toString(),
+      await addTransaction({
         type,
         amount: parseFloat(amount),
         category: selectedCategory,
         description,
         icon: CATEGORIES[type].find(c => c.name === selectedCategory)?.icon || 'ellipsis-horizontal',
-        date: new Date(),
-      };
-
-      transactions.unshift(newTransaction);
-      await saveTransactions(transactions);
+      });
 
       Alert.alert('Success', 'Transaction logged successfully!', [
         { text: 'OK', onPress: () => router.back() },
@@ -96,130 +92,151 @@ export default function TransactionLogger() {
 
   return (
     <LinearGradient colors={[Colors.darkCharcoal, Colors.charcoal]} style={styles.container}>
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.scrollContent}
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        {/* Header */}
-        <View style={styles.header}>
-          <TouchableOpacity onPress={() => router.back()}>
-            <Ionicons name="arrow-back" size={28} color={Colors.textPrimary} />
-          </TouchableOpacity>
-          <Text style={styles.title}>Add Transaction</Text>
-          <View style={{ width: 28 }} />
-        </View>
-
-        {/* Type Toggle */}
-        <GlassCard style={styles.typeToggle}>
-          <View style={styles.toggleContainer}>
-            <TouchableOpacity
-              style={[styles.toggleButton, type === 'income' && styles.toggleButtonActive]}
-              onPress={() => handleTypeChange('income')}
-            >
-              <Text
-                style={[
-                  styles.toggleText,
-                  type === 'income' && styles.toggleTextActive,
-                ]}
-              >
-                Income
-              </Text>
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={styles.scrollContent}
+          keyboardShouldPersistTaps="handled"
+        >
+          {/* Header */}
+          <View style={styles.header}>
+            <TouchableOpacity onPress={() => router.back()}>
+              <Ionicons name="close" size={28} color={Colors.textPrimary} />
             </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.toggleButton, type === 'expense' && styles.toggleButtonActive]}
-              onPress={() => handleTypeChange('expense')}
-            >
-              <Text
-                style={[
-                  styles.toggleText,
-                  type === 'expense' && styles.toggleTextActive,
-                ]}
-              >
-                Expense
-              </Text>
-            </TouchableOpacity>
+            <Text style={styles.title}>Add Transaction</Text>
+            <View style={{ width: 28 }} />
           </View>
-        </GlassCard>
 
-        {/* Amount Input */}
-        <GlassCard style={styles.section}>
-          <Text style={styles.label}>Amount</Text>
-          <View style={styles.amountInput}>
-            <Text style={styles.currencySymbol}>$</Text>
-            <TextInput
-              style={styles.amountText}
-              value={amount}
-              onChangeText={setAmount}
-              keyboardType="decimal-pad"
-              placeholder="0.00"
-              placeholderTextColor={Colors.textMuted}
-            />
-          </View>
-        </GlassCard>
-
-        {/* Category Selection */}
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Category</Text>
-          <View style={styles.categoryGrid}>
-            {categories.map((category) => (
+          {/* Type Toggle */}
+          <GlassCard style={styles.typeToggle}>
+            <View style={styles.toggleContainer}>
               <TouchableOpacity
-                key={category.name}
-                style={[
-                  styles.categoryItem,
-                  selectedCategory === category.name && styles.categoryItemActive,
-                ]}
-                onPress={() => handleCategorySelect(category.name)}
+                style={[styles.toggleButton, type === 'income' && styles.toggleButtonActive]}
+                onPress={() => handleTypeChange('income')}
               >
-                <View
-                  style={[
-                    styles.categoryIconContainer,
-                    selectedCategory === category.name && styles.categoryIconContainerActive,
-                  ]}
-                >
-                  <Ionicons
-                    name={category.icon as any}
-                    size={28}
-                    color={selectedCategory === category.name ? Colors.textPrimary : Colors.mint}
-                  />
-                </View>
+                <Ionicons
+                  name="arrow-down-circle"
+                  size={20}
+                  color={type === 'income' ? Colors.textPrimary : Colors.success}
+                  style={{ marginRight: 6 }}
+                />
                 <Text
                   style={[
-                    styles.categoryName,
-                    selectedCategory === category.name && styles.categoryNameActive,
+                    styles.toggleText,
+                    type === 'income' && styles.toggleTextActive,
                   ]}
                 >
-                  {category.name}
+                  Income
                 </Text>
               </TouchableOpacity>
-            ))}
+              <TouchableOpacity
+                style={[styles.toggleButton, type === 'expense' && styles.toggleButtonExpense]}
+                onPress={() => handleTypeChange('expense')}
+              >
+                <Ionicons
+                  name="arrow-up-circle"
+                  size={20}
+                  color={type === 'expense' ? Colors.textPrimary : Colors.danger}
+                  style={{ marginRight: 6 }}
+                />
+                <Text
+                  style={[
+                    styles.toggleText,
+                    type === 'expense' && styles.toggleTextActive,
+                  ]}
+                >
+                  Expense
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </GlassCard>
+
+          {/* Amount Input */}
+          <GlassCard style={styles.section}>
+            <Text style={styles.label}>Amount</Text>
+            <View style={styles.amountInput}>
+              <Text style={[styles.currencySymbol, { color: type === 'income' ? Colors.success : Colors.danger }]}>
+                {type === 'income' ? '+$' : '-$'}
+              </Text>
+              <TextInput
+                style={styles.amountText}
+                value={amount}
+                onChangeText={setAmount}
+                keyboardType="decimal-pad"
+                placeholder="0.00"
+                placeholderTextColor={Colors.textMuted}
+              />
+            </View>
+          </GlassCard>
+
+          {/* Category Selection */}
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Category</Text>
+            <View style={styles.categoryGrid}>
+              {categories.map((category) => (
+                <TouchableOpacity
+                  key={category.name}
+                  style={[
+                    styles.categoryItem,
+                    selectedCategory === category.name && styles.categoryItemActive,
+                  ]}
+                  onPress={() => handleCategorySelect(category.name)}
+                >
+                  <View
+                    style={[
+                      styles.categoryIconContainer,
+                      selectedCategory === category.name && styles.categoryIconContainerActive,
+                    ]}
+                  >
+                    <Ionicons
+                      name={category.icon as any}
+                      size={28}
+                      color={selectedCategory === category.name ? Colors.textPrimary : Colors.mint}
+                    />
+                  </View>
+                  <Text
+                    style={[
+                      styles.categoryName,
+                      selectedCategory === category.name && styles.categoryNameActive,
+                    ]}
+                  >
+                    {category.name}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
           </View>
-        </View>
 
-        {/* Description */}
-        <GlassCard style={styles.section}>
-          <Text style={styles.label}>Description (Optional)</Text>
-          <TextInput
-            style={styles.descriptionInput}
-            value={description}
-            onChangeText={setDescription}
-            placeholder="Add a note..."
-            placeholderTextColor={Colors.textMuted}
-            multiline
-            numberOfLines={3}
+          {/* Description */}
+          <GlassCard style={styles.section}>
+            <Text style={styles.label}>Description (Optional)</Text>
+            <TextInput
+              style={styles.descriptionInput}
+              value={description}
+              onChangeText={setDescription}
+              placeholder="Add a note..."
+              placeholderTextColor={Colors.textMuted}
+              multiline
+              numberOfLines={3}
+              textAlignVertical="top"
+            />
+          </GlassCard>
+
+          {/* Save Button */}
+          <GlassButton
+            title="Log Transaction"
+            onPress={handleSave}
+            loading={loading}
+            disabled={loading}
+            style={styles.saveButton}
           />
-        </GlassCard>
 
-        {/* Save Button */}
-        <GlassButton
-          title="Log Transaction"
-          onPress={handleSave}
-          loading={loading}
-          disabled={loading}
-          style={styles.saveButton}
-        />
-
-        <View style={{ height: 50 }} />
-      </ScrollView>
+          <View style={{ height: 50 }} />
+        </ScrollView>
+      </KeyboardAvoidingView>
     </LinearGradient>
   );
 }
@@ -251,13 +268,18 @@ const styles = StyleSheet.create({
   },
   toggleButton: {
     flex: 1,
+    flexDirection: 'row',
     paddingVertical: Spacing.md,
     borderRadius: BorderRadius.sm,
     alignItems: 'center',
+    justifyContent: 'center',
     backgroundColor: 'transparent',
   },
   toggleButtonActive: {
     backgroundColor: Colors.emerald,
+  },
+  toggleButtonExpense: {
+    backgroundColor: Colors.danger,
   },
   toggleText: {
     ...Typography.body,
@@ -282,7 +304,6 @@ const styles = StyleSheet.create({
   },
   currencySymbol: {
     ...Typography.h1,
-    color: Colors.mint,
     fontSize: 48,
     marginRight: Spacing.sm,
   },
@@ -343,7 +364,6 @@ const styles = StyleSheet.create({
     borderRadius: BorderRadius.sm,
     padding: Spacing.md,
     minHeight: 80,
-    textAlignVertical: 'top',
   },
   saveButton: {
     marginTop: Spacing.md,

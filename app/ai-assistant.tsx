@@ -1,121 +1,73 @@
-import React, { useState } from 'react';
+import React from 'react';
 import {
   View,
   Text,
   StyleSheet,
-  TextInput,
   ScrollView,
   TouchableOpacity,
-  KeyboardAvoidingView,
-  Platform,
-  ActivityIndicator,
   Dimensions,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import * as Haptics from 'expo-haptics';
-import { useTextGeneration } from '@fastshot/ai';
 import { GlassCard } from '../components/GlassCard';
+import { GlassButton } from '../components/GlassButton';
 import { Colors, Spacing, Typography, BorderRadius } from '../constants/theme';
 
-interface Message {
-  id: string;
-  role: 'user' | 'assistant';
-  content: string;
-  timestamp: Date;
-}
+const { width } = Dimensions.get('window');
 
-const TEMPLATES = [
+const UPCOMING_FEATURES = [
   {
     id: '1',
     icon: 'mail',
-    title: 'Draft Client Email',
-    prompt: 'Draft a professional email to a client about project progress update',
+    title: 'Smart Email Drafting',
+    description: 'AI-powered professional email composition for client communication',
+    color: Colors.mint,
   },
   {
     id: '2',
     icon: 'document-text',
-    title: 'Summarize Tasks',
-    prompt: 'Summarize the following tasks into a brief executive summary for my weekly report',
+    title: 'Task Summarization',
+    description: 'Automatic summary generation for your tasks and projects',
+    color: Colors.emerald,
   },
   {
     id: '3',
-    icon: 'cash',
-    title: 'Financial Advice',
-    prompt: 'Give me tips on how to reduce monthly expenses and increase savings',
+    icon: 'analytics',
+    title: 'Financial Insights',
+    description: 'Intelligent analysis of your spending patterns and savings tips',
+    color: Colors.gold,
   },
   {
     id: '4',
     icon: 'people',
-    title: 'Client Follow-up',
-    prompt: 'Write a follow-up email to check on a client who hasn\'t responded in a week',
+    title: 'Client Recommendations',
+    description: 'AI suggestions for optimal client follow-up timing and messaging',
+    color: Colors.info,
+  },
+  {
+    id: '5',
+    icon: 'bulb',
+    title: 'Smart Categorization',
+    description: 'Automatic transaction categorization using machine learning',
+    color: Colors.warning,
+  },
+  {
+    id: '6',
+    icon: 'trending-up',
+    title: 'Predictive Analytics',
+    description: 'Future expense predictions based on historical data',
+    color: Colors.success,
   },
 ];
 
 export default function AIAssistant() {
-  const [messages, setMessages] = useState<Message[]>([
-    {
-      id: '0',
-      role: 'assistant',
-      content: 'Hello! I\'m your Finverge AI Assistant. I can help you draft professional emails, summarize tasks, and provide financial guidance. How can I assist you today?',
-      timestamp: new Date(),
-    },
-  ]);
-  const [inputText, setInputText] = useState('');
-  const { generateText, isLoading } = useTextGeneration();
-
-  const handleSend = async () => {
-    if (!inputText.trim() || isLoading) return;
-
-    const userMessage: Message = {
-      id: Date.now().toString(),
-      role: 'user',
-      content: inputText.trim(),
-      timestamp: new Date(),
-    };
-
-    setMessages(prev => [...prev, userMessage]);
-    setInputText('');
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-
-    try {
-      const response = await generateText(
-        `You are a professional business and finance assistant for Finverge app. Provide helpful, concise, and professional responses. User query: ${userMessage.content}`
-      );
-
-      if (response) {
-        const assistantMessage: Message = {
-          id: (Date.now() + 1).toString(),
-          role: 'assistant',
-          content: response,
-          timestamp: new Date(),
-        };
-        setMessages(prev => [...prev, assistantMessage]);
-        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      }
-    } catch (error) {
-      const errorMessage: Message = {
-        id: (Date.now() + 1).toString(),
-        role: 'assistant',
-        content: 'I apologize, but I encountered an error. Please try again.',
-        timestamp: new Date(),
-      };
-      setMessages(prev => [...prev, errorMessage]);
-    }
-  };
-
-  const handleTemplatePress = (prompt: string) => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    setInputText(prompt);
-  };
-
   return (
     <LinearGradient colors={[Colors.darkCharcoal, Colors.charcoal]} style={styles.container}>
-      <KeyboardAvoidingView
-        style={{ flex: 1 }}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        keyboardVerticalOffset={0}
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.scrollContent}
       >
         {/* Header */}
         <View style={styles.header}>
@@ -129,106 +81,118 @@ export default function AIAssistant() {
           <View style={{ width: 28 }} />
         </View>
 
-        {/* Messages */}
-        <ScrollView
-          style={styles.messagesContainer}
-          contentContainerStyle={styles.messagesContent}
-          showsVerticalScrollIndicator={false}
-        >
-          {/* Templates - Show only at start */}
-          {messages.length === 1 && (
-            <View style={styles.templatesSection}>
-              <Text style={styles.templatesTitle}>Quick Actions</Text>
-              <View style={styles.templatesGrid}>
-                {TEMPLATES.map(template => (
-                  <TouchableOpacity
-                    key={template.id}
-                    onPress={() => handleTemplatePress(template.prompt)}
-                    activeOpacity={0.7}
-                  >
-                    <GlassCard style={styles.templateCard}>
-                      <View style={styles.templateIcon}>
-                        <Ionicons name={template.icon as any} size={24} color={Colors.mint} />
-                      </View>
-                      <Text style={styles.templateTitle}>{template.title}</Text>
-                    </GlassCard>
-                  </TouchableOpacity>
-                ))}
-              </View>
-            </View>
-          )}
-
-          {messages.map(message => (
-            <View
-              key={message.id}
-              style={[
-                styles.messageBubble,
-                message.role === 'user' ? styles.userBubble : styles.assistantBubble,
-              ]}
-            >
-              {message.role === 'assistant' && (
-                <View style={styles.assistantIcon}>
-                  <Ionicons name="sparkles" size={16} color={Colors.gold} />
-                </View>
-              )}
-              <View style={[
-                styles.messageContent,
-                message.role === 'user' ? styles.userContent : styles.assistantContent,
-              ]}>
-                <Text style={styles.messageText}>{message.content}</Text>
-              </View>
-            </View>
-          ))}
-
-          {isLoading && (
-            <View style={[styles.messageBubble, styles.assistantBubble]}>
-              <View style={styles.assistantIcon}>
-                <Ionicons name="sparkles" size={16} color={Colors.gold} />
-              </View>
-              <View style={styles.loadingBubble}>
-                <ActivityIndicator color={Colors.mint} />
-                <Text style={styles.loadingText}>Thinking...</Text>
-              </View>
-            </View>
-          )}
-
-          <View style={{ height: 20 }} />
-        </ScrollView>
-
-        {/* Input */}
-        <View style={styles.inputContainer}>
-          <GlassCard style={styles.inputCard}>
-            <TextInput
-              style={styles.input}
-              value={inputText}
-              onChangeText={setInputText}
-              placeholder="Ask me anything..."
-              placeholderTextColor={Colors.textMuted}
-              multiline
-              maxLength={500}
-            />
-            <TouchableOpacity
-              onPress={handleSend}
-              disabled={!inputText.trim() || isLoading}
-              style={[
-                styles.sendButton,
-                (!inputText.trim() || isLoading) && styles.sendButtonDisabled,
-              ]}
-            >
+        {/* Coming Soon Hero */}
+        <GlassCard style={styles.heroCard}>
+          <LinearGradient
+            colors={[Colors.gold + '20', Colors.emerald + '10']}
+            style={styles.heroGradient}
+          >
+            <View style={styles.heroIconContainer}>
               <LinearGradient
-                colors={inputText.trim() && !isLoading ? [Colors.mint, Colors.emerald] : [Colors.charcoalLight, Colors.charcoalLight]}
-                style={styles.sendGradient}
+                colors={[Colors.gold, Colors.warning]}
+                style={styles.heroIcon}
               >
-                <Ionicons
-                  name="send"
-                  size={20}
-                  color={inputText.trim() && !isLoading ? Colors.textPrimary : Colors.textMuted}
-                />
+                <Ionicons name="sparkles" size={48} color={Colors.textPrimary} />
               </LinearGradient>
-            </TouchableOpacity>
-          </GlassCard>
+            </View>
+            <Text style={styles.heroTitle}>AI Features Coming Soon</Text>
+            <Text style={styles.heroSubtitle}>
+              We&apos;re building powerful AI capabilities to supercharge your productivity
+            </Text>
+            <View style={styles.comingSoonBadgeLarge}>
+              <Ionicons name="time" size={16} color={Colors.gold} />
+              <Text style={styles.comingSoonBadgeText}>In Development</Text>
+            </View>
+          </LinearGradient>
+        </GlassCard>
+
+        {/* Progress Indicator */}
+        <GlassCard style={styles.progressCard}>
+          <View style={styles.progressHeader}>
+            <Text style={styles.progressTitle}>Development Progress</Text>
+            <Text style={styles.progressPercent}>65%</Text>
+          </View>
+          <View style={styles.progressBarContainer}>
+            <LinearGradient
+              colors={[Colors.mint, Colors.emerald]}
+              style={[styles.progressBar, { width: '65%' }]}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 0 }}
+            />
+          </View>
+          <Text style={styles.progressSubtext}>
+            Our team is working hard to bring you the best AI experience
+          </Text>
+        </GlassCard>
+
+        {/* Upcoming Features */}
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Upcoming Features</Text>
+          <View style={styles.featuresGrid}>
+            {UPCOMING_FEATURES.map((feature) => (
+              <TouchableOpacity
+                key={feature.id}
+                activeOpacity={0.8}
+                onPress={() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light)}
+              >
+                <GlassCard style={styles.featureCard}>
+                  <View style={[styles.featureIconContainer, { backgroundColor: feature.color + '20' }]}>
+                    <Ionicons name={feature.icon as any} size={28} color={feature.color} />
+                  </View>
+                  <Text style={styles.featureTitle}>{feature.title}</Text>
+                  <Text style={styles.featureDescription} numberOfLines={2}>
+                    {feature.description}
+                  </Text>
+                  <View style={styles.featureBadge}>
+                    <Text style={styles.featureBadgeText}>SOON</Text>
+                  </View>
+                </GlassCard>
+              </TouchableOpacity>
+            ))}
+          </View>
         </View>
-      </KeyboardAvoidingView>
+
+        {/* Notification CTA */}
+        <GlassCard style={styles.ctaCard}>
+          <View style={styles.ctaContent}>
+            <View style={styles.ctaIconContainer}>
+              <Ionicons name="notifications" size={28} color={Colors.mint} />
+            </View>
+            <View style={styles.ctaText}>
+              <Text style={styles.ctaTitle}>Get Notified</Text>
+              <Text style={styles.ctaSubtitle}>
+                Be the first to know when AI features launch
+              </Text>
+            </View>
+          </View>
+          <GlassButton
+            title="Enable Notifications"
+            onPress={() => {
+              Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+            }}
+            variant="secondary"
+            style={styles.ctaButton}
+          />
+        </GlassCard>
+
+        {/* Info Footer */}
+        <View style={styles.footer}>
+          <View style={styles.footerItem}>
+            <Ionicons name="shield-checkmark" size={20} color={Colors.mint} />
+            <Text style={styles.footerText}>Privacy-focused AI</Text>
+          </View>
+          <View style={styles.footerItem}>
+            <Ionicons name="flash" size={20} color={Colors.gold} />
+            <Text style={styles.footerText}>Lightning fast</Text>
+          </View>
+          <View style={styles.footerItem}>
+            <Ionicons name="lock-closed" size={20} color={Colors.emerald} />
+            <Text style={styles.footerText}>Secure & encrypted</Text>
+          </View>
+        </View>
+
+        <View style={{ height: 50 }} />
+      </ScrollView>
     </LinearGradient>
   );
 }
@@ -237,13 +201,15 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
+  scrollContent: {
+    paddingTop: 60,
+    paddingHorizontal: Spacing.md,
+  },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingTop: 60,
-    paddingHorizontal: Spacing.md,
-    paddingBottom: Spacing.md,
+    marginBottom: Spacing.lg,
   },
   headerTitle: {
     flexDirection: 'row',
@@ -254,133 +220,189 @@ const styles = StyleSheet.create({
     ...Typography.h2,
     color: Colors.textPrimary,
   },
-  messagesContainer: {
-    flex: 1,
+  heroCard: {
+    marginBottom: Spacing.lg,
+    padding: 0,
+    overflow: 'hidden',
   },
-  messagesContent: {
-    paddingHorizontal: Spacing.md,
-    paddingTop: Spacing.md,
+  heroGradient: {
+    padding: Spacing.xl,
+    alignItems: 'center',
   },
-  templatesSection: {
+  heroIconContainer: {
     marginBottom: Spacing.lg,
   },
-  templatesTitle: {
+  heroIcon: {
+    width: 100,
+    height: 100,
+    borderRadius: 50,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  heroTitle: {
+    ...Typography.h1,
+    color: Colors.textPrimary,
+    textAlign: 'center',
+    marginBottom: Spacing.sm,
+  },
+  heroSubtitle: {
+    ...Typography.body,
+    color: Colors.textSecondary,
+    textAlign: 'center',
+    lineHeight: 22,
+    marginBottom: Spacing.lg,
+    paddingHorizontal: Spacing.md,
+  },
+  comingSoonBadgeLarge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: Colors.gold + '20',
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: Spacing.sm,
+    borderRadius: BorderRadius.full,
+    borderWidth: 1,
+    borderColor: Colors.gold + '40',
+  },
+  comingSoonBadgeText: {
+    ...Typography.body,
+    color: Colors.gold,
+    fontWeight: '700',
+  },
+  progressCard: {
+    marginBottom: Spacing.lg,
+  },
+  progressHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: Spacing.md,
+  },
+  progressTitle: {
+    ...Typography.body,
+    color: Colors.textPrimary,
+    fontWeight: '600',
+  },
+  progressPercent: {
+    ...Typography.body,
+    color: Colors.mint,
+    fontWeight: '700',
+  },
+  progressBarContainer: {
+    height: 8,
+    backgroundColor: Colors.charcoalLight,
+    borderRadius: BorderRadius.full,
+    overflow: 'hidden',
+    marginBottom: Spacing.sm,
+  },
+  progressBar: {
+    height: '100%',
+    borderRadius: BorderRadius.full,
+  },
+  progressSubtext: {
+    ...Typography.caption,
+    color: Colors.textMuted,
+  },
+  section: {
+    marginBottom: Spacing.lg,
+  },
+  sectionTitle: {
     ...Typography.h3,
     color: Colors.textPrimary,
     marginBottom: Spacing.md,
   },
-  templatesGrid: {
+  featuresGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: Spacing.md,
   },
-  templateCard: {
-    width: (Dimensions.get('window').width - Spacing.md * 3) / 2,
+  featureCard: {
+    width: (width - Spacing.md * 3) / 2,
     padding: Spacing.md,
     alignItems: 'center',
   },
-  templateIcon: {
-    width: 48,
-    height: 48,
+  featureIconContainer: {
+    width: 56,
+    height: 56,
     borderRadius: BorderRadius.md,
-    backgroundColor: Colors.glassLight,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: Spacing.sm,
   },
-  templateTitle: {
+  featureTitle: {
     ...Typography.bodySmall,
     color: Colors.textPrimary,
     fontWeight: '600',
     textAlign: 'center',
+    marginBottom: 4,
   },
-  messageBubble: {
+  featureDescription: {
+    ...Typography.caption,
+    color: Colors.textMuted,
+    textAlign: 'center',
+    lineHeight: 16,
+    marginBottom: Spacing.sm,
+  },
+  featureBadge: {
+    backgroundColor: Colors.gold + '20',
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 2,
+    borderRadius: BorderRadius.sm,
+  },
+  featureBadgeText: {
+    ...Typography.caption,
+    color: Colors.gold,
+    fontWeight: '700',
+    fontSize: 10,
+  },
+  ctaCard: {
+    marginBottom: Spacing.lg,
+  },
+  ctaContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
     marginBottom: Spacing.md,
-    flexDirection: 'row',
-    alignItems: 'flex-start',
   },
-  userBubble: {
-    justifyContent: 'flex-end',
-  },
-  assistantBubble: {
-    justifyContent: 'flex-start',
-  },
-  assistantIcon: {
-    width: 28,
-    height: 28,
-    borderRadius: BorderRadius.full,
-    backgroundColor: Colors.glassDark,
-    borderWidth: 1,
-    borderColor: Colors.glassBorder,
+  ctaIconContainer: {
+    width: 56,
+    height: 56,
+    borderRadius: BorderRadius.md,
+    backgroundColor: Colors.mint + '20',
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: Spacing.sm,
+    marginRight: Spacing.md,
   },
-  messageContent: {
-    maxWidth: '80%',
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.md,
-    borderRadius: BorderRadius.md,
-  },
-  userContent: {
-    backgroundColor: Colors.emerald,
-    borderTopRightRadius: 4,
-  },
-  assistantContent: {
-    backgroundColor: Colors.glassDark,
-    borderWidth: 1,
-    borderColor: Colors.glassBorder,
-    borderTopLeftRadius: 4,
-  },
-  messageText: {
-    ...Typography.body,
-    color: Colors.textPrimary,
-    lineHeight: 22,
-  },
-  loadingBubble: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.sm,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.md,
-    backgroundColor: Colors.glassDark,
-    borderWidth: 1,
-    borderColor: Colors.glassBorder,
-    borderRadius: BorderRadius.md,
-    borderTopLeftRadius: 4,
-  },
-  loadingText: {
-    ...Typography.body,
-    color: Colors.textSecondary,
-  },
-  inputContainer: {
-    paddingHorizontal: Spacing.md,
-    paddingTop: Spacing.md,
-    paddingBottom: Spacing.lg,
-  },
-  inputCard: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    paddingVertical: Spacing.sm,
-  },
-  input: {
-    ...Typography.body,
-    color: Colors.textPrimary,
+  ctaText: {
     flex: 1,
-    maxHeight: 100,
-    paddingTop: 8,
   },
-  sendButton: {
-    marginLeft: Spacing.sm,
+  ctaTitle: {
+    ...Typography.body,
+    color: Colors.textPrimary,
+    fontWeight: '600',
+    marginBottom: 2,
   },
-  sendButtonDisabled: {
-    opacity: 0.5,
+  ctaSubtitle: {
+    ...Typography.caption,
+    color: Colors.textMuted,
   },
-  sendGradient: {
-    width: 40,
-    height: 40,
-    borderRadius: BorderRadius.full,
+  ctaButton: {
+    marginTop: Spacing.sm,
+  },
+  footer: {
+    flexDirection: 'row',
+    justifyContent: 'space-around',
+    paddingVertical: Spacing.lg,
+    borderTopWidth: 1,
+    borderTopColor: Colors.glassBorder,
+    marginTop: Spacing.md,
+  },
+  footerItem: {
     alignItems: 'center',
-    justifyContent: 'center',
+    gap: 6,
+  },
+  footerText: {
+    ...Typography.caption,
+    color: Colors.textSecondary,
+    fontWeight: '500',
   },
 });

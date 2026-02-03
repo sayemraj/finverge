@@ -14,8 +14,7 @@ import { useFocusEffect } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { GlassCard } from '../../components/GlassCard';
 import { Colors, Spacing, Typography, BorderRadius } from '../../constants/theme';
-import { initializeUserProfile } from '../../utils/storage';
-import { UserProfile } from '../../types';
+import { useApp } from '../../context/AppContext';
 
 const { width } = Dimensions.get('window');
 const BADGE_SIZE = (width - Spacing.md * 4) / 3;
@@ -30,13 +29,12 @@ const getLevelTitle = (level: number): string => {
 };
 
 export default function Profile() {
-  const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
+  const { userProfile, getNetBalance, tasks, isLoading } = useApp();
   const [fadeAnim] = useState(new Animated.Value(0));
   const [scaleAnim] = useState(new Animated.Value(0.9));
 
   useFocusEffect(
     useCallback(() => {
-      loadData();
       Animated.parallel([
         Animated.timing(fadeAnim, {
           toValue: 1,
@@ -53,13 +51,19 @@ export default function Profile() {
     }, [])
   );
 
-  const loadData = async () => {
-    const profile = await initializeUserProfile();
-    setUserProfile(profile);
-  };
+  if (!userProfile || isLoading) {
+    return (
+      <LinearGradient colors={[Colors.darkCharcoal, Colors.charcoal]} style={styles.container}>
+        <View style={styles.loadingContainer}>
+          <Text style={styles.loadingText}>Loading profile...</Text>
+        </View>
+      </LinearGradient>
+    );
+  }
 
-  if (!userProfile) return null;
-
+  // Calculate real stats
+  const totalSaved = Math.max(0, getNetBalance());
+  const tasksCompleted = tasks.filter(t => t.completed).length;
   const xpPercentage = (userProfile.xp / 5000) * 100;
   const xpToNextLevel = 5000 - userProfile.xp;
 
@@ -145,7 +149,7 @@ export default function Profile() {
           <View style={styles.progressBarContainer}>
             <LinearGradient
               colors={[Colors.mint, Colors.emerald]}
-              style={[styles.progressBar, { width: `${xpPercentage}%` }]}
+              style={[styles.progressBar, { width: `${Math.min(xpPercentage, 100)}%` }]}
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 0 }}
             />
@@ -159,7 +163,7 @@ export default function Profile() {
           </View>
         </GlassCard>
 
-        {/* Stats Grid */}
+        {/* Stats Grid - Using Real Data */}
         <View style={styles.statsGrid}>
           <GlassCard style={styles.statCard}>
             <View style={styles.statIconContainer}>
@@ -171,13 +175,15 @@ export default function Profile() {
               </LinearGradient>
             </View>
             <Text style={styles.statValue}>
-              ${userProfile.totalSaved.toLocaleString()}
+              ${totalSaved.toLocaleString()}
             </Text>
             <Text style={styles.statLabel}>Total Saved</Text>
-            <View style={styles.statTrend}>
-              <Ionicons name="trending-up" size={12} color={Colors.success} />
-              <Text style={styles.statTrendText}>+12%</Text>
-            </View>
+            {totalSaved > 0 && (
+              <View style={styles.statTrend}>
+                <Ionicons name="trending-up" size={12} color={Colors.success} />
+                <Text style={styles.statTrendText}>Positive</Text>
+              </View>
+            )}
           </GlassCard>
 
           <GlassCard style={styles.statCard}>
@@ -189,12 +195,14 @@ export default function Profile() {
                 <Ionicons name="checkmark-done" size={24} color={Colors.success} />
               </LinearGradient>
             </View>
-            <Text style={styles.statValue}>{userProfile.tasksCompleted}</Text>
+            <Text style={styles.statValue}>{tasksCompleted}</Text>
             <Text style={styles.statLabel}>Tasks Completed</Text>
-            <View style={styles.statTrend}>
-              <Ionicons name="trending-up" size={12} color={Colors.success} />
-              <Text style={styles.statTrendText}>+8</Text>
-            </View>
+            {tasksCompleted > 0 && (
+              <View style={styles.statTrend}>
+                <Ionicons name="trending-up" size={12} color={Colors.success} />
+                <Text style={styles.statTrendText}>+{tasksCompleted}</Text>
+              </View>
+            )}
           </GlassCard>
         </View>
 
@@ -348,6 +356,15 @@ const styles = StyleSheet.create({
   scrollContent: {
     paddingTop: 60,
     paddingHorizontal: Spacing.md,
+  },
+  loadingContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  loadingText: {
+    ...Typography.body,
+    color: Colors.textSecondary,
   },
   header: {
     flexDirection: 'row',

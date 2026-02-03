@@ -7,17 +7,14 @@ import {
   TouchableOpacity,
   Dimensions,
   Animated,
-  Modal,
-  ActivityIndicator,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect } from 'expo-router';
 import * as Haptics from 'expo-haptics';
-import { useTextGeneration } from '@fastshot/ai';
 import { GlassCard } from '../../components/GlassCard';
-import { Colors, Spacing, Typography, BorderRadius } from '../../constants/theme';
-import { loadClients, saveClients, loadTasks, saveTasks } from '../../utils/storage';
+import { Colors, Spacing, Typography, BorderRadius, Shadows } from '../../constants/theme';
+import { useApp } from '../../context/AppContext';
 import { Client, Task, ClientStatus } from '../../types';
 
 const { width } = Dimensions.get('window');
@@ -30,18 +27,13 @@ const truncateName = (name: string): string => {
 };
 
 export default function CRM() {
-  const [clients, setClients] = useState<Client[]>([]);
-  const [tasks, setTasks] = useState<Task[]>([]);
+  const { clients, tasks, refreshData, getTotalPipelineValue, toggleTaskComplete } = useApp();
   const [activeTab, setActiveTab] = useState<'pipeline' | 'tasks'>('pipeline');
-  const [showAISuggestionModal, setShowAISuggestionModal] = useState(false);
-  const [selectedTask, setSelectedTask] = useState<Task | null>(null);
-  const [aiSuggestion, setAiSuggestion] = useState('');
-  const { generateText, isLoading: isAILoading } = useTextGeneration();
   const [fadeAnim] = useState(new Animated.Value(0));
 
   useFocusEffect(
     useCallback(() => {
-      loadData();
+      refreshData();
       Animated.timing(fadeAnim, {
         toValue: 1,
         duration: 300,
@@ -49,113 +41,6 @@ export default function CRM() {
       }).start();
     }, [])
   );
-
-  const loadData = async () => {
-    const loadedClients = await loadClients();
-    const loadedTasks = await loadTasks();
-
-    // Initialize with sample data if empty
-    if (loadedClients.length === 0) {
-      const sampleClients: Client[] = [
-        {
-          id: '1',
-          name: 'John Alexander Smith',
-          email: 'john@example.com',
-          phone: '+1 234 567 8900',
-          company: 'Tech Corp',
-          dealValue: 15000,
-          status: 'lead',
-          notes: 'Interested in premium package',
-          createdAt: new Date(),
-        },
-        {
-          id: '2',
-          name: 'Sarah Marie Johnson',
-          email: 'sarah@startup.com',
-          phone: '+1 345 678 9012',
-          company: 'Startup Inc',
-          dealValue: 25000,
-          status: 'lead',
-          notes: 'Looking for enterprise solution',
-          createdAt: new Date(),
-        },
-        {
-          id: '3',
-          name: 'Michael David Chen',
-          email: 'michael@enterprise.com',
-          phone: '+1 456 789 0123',
-          company: 'Enterprise Ltd',
-          dealValue: 50000,
-          status: 'in_progress',
-          notes: 'Negotiating contract terms',
-          createdAt: new Date(),
-        },
-        {
-          id: '4',
-          name: 'Emily Rose Wilson',
-          email: 'emily@design.com',
-          phone: '+1 567 890 1234',
-          company: 'Design Studio',
-          dealValue: 18000,
-          status: 'in_progress',
-          notes: 'Reviewing proposal',
-          createdAt: new Date(),
-        },
-        {
-          id: '5',
-          name: 'James Robert Brown',
-          email: 'james@finance.com',
-          phone: '+1 678 901 2345',
-          company: 'Finance Pro',
-          dealValue: 75000,
-          status: 'completed',
-          notes: 'Project delivered successfully',
-          createdAt: new Date(),
-        },
-      ];
-      setClients(sampleClients);
-      await saveClients(sampleClients);
-    } else {
-      setClients(loadedClients);
-    }
-
-    // Initialize with sample tasks if empty
-    if (loadedTasks.length === 0) {
-      const sampleTasks: Task[] = [
-        {
-          id: '1',
-          title: 'Send Contract to Client A',
-          description: 'Prepare and send the final contract for review',
-          priority: 'high',
-          completed: false,
-          clientId: '1',
-          createdAt: new Date(),
-        },
-        {
-          id: '2',
-          title: 'Schedule Kickoff Meeting',
-          description: 'Set up initial meeting with new client team',
-          priority: 'medium',
-          completed: false,
-          clientId: '3',
-          createdAt: new Date(),
-        },
-        {
-          id: '3',
-          title: 'Follow up on Lead B',
-          description: 'Send follow-up email to interested prospect',
-          priority: 'low',
-          completed: false,
-          clientId: '2',
-          createdAt: new Date(),
-        },
-      ];
-      setTasks(sampleTasks);
-      await saveTasks(sampleTasks);
-    } else {
-      setTasks(loadedTasks);
-    }
-  };
 
   const getClientsByStatus = (status: ClientStatus) => {
     return clients.filter(c => c.status === status);
@@ -177,25 +62,19 @@ export default function CRM() {
     });
   };
 
-  const handleAISuggestNote = async (task: Task) => {
+  const handleAddClient = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    setSelectedTask(task);
-    setShowAISuggestionModal(true);
-    setAiSuggestion('');
+    router.push('/add-client');
+  };
 
-    try {
-      const response = await generateText(
-        `You are a professional CRM assistant. Generate a brief, actionable note suggestion for the following task: "${task.title}".
-        Task description: "${task.description}".
-        Priority: ${task.priority}.
-        Keep the suggestion concise (2-3 sentences) and focused on actionable next steps.`
-      );
-      if (response) {
-        setAiSuggestion(response);
-      }
-    } catch (error) {
-      setAiSuggestion('Unable to generate suggestion. Please try again.');
-    }
+  const handleAddTask = () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    router.push('/add-task');
+  };
+
+  const handleToggleTask = async (taskId: string) => {
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    await toggleTaskComplete(taskId);
   };
 
   const getHighPriorityTasks = () => {
@@ -219,7 +98,7 @@ export default function CRM() {
       leads: leads.length,
       inProgress: inProgress.length,
       completed: completed.length,
-      totalValue: clients.reduce((sum, c) => sum + c.dealValue, 0),
+      totalValue: getTotalPipelineValue(),
     };
   };
 
@@ -239,16 +118,13 @@ export default function CRM() {
               <Text style={styles.subtitle}>Business Suite</Text>
             </View>
             <TouchableOpacity
-              onPress={() => {
-                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                router.push('/ai-assistant');
-              }}
+              onPress={activeTab === 'pipeline' ? handleAddClient : handleAddTask}
             >
               <LinearGradient
-                colors={[Colors.glassDark, Colors.glassLight]}
-                style={styles.aiButton}
+                colors={[Colors.emerald, Colors.emeraldLight]}
+                style={styles.addButton}
               >
-                <Ionicons name="sparkles" size={22} color={Colors.gold} />
+                <Ionicons name="add" size={24} color={Colors.textPrimary} />
               </LinearGradient>
             </TouchableOpacity>
           </View>
@@ -337,10 +213,12 @@ export default function CRM() {
                       />
                     ))}
                     {getClientsByStatus('lead').length === 0 && (
-                      <View style={styles.emptyColumn}>
-                        <Ionicons name="person-add-outline" size={32} color={Colors.textMuted} />
-                        <Text style={styles.emptyColumnText}>No leads yet</Text>
-                      </View>
+                      <TouchableOpacity onPress={handleAddClient} activeOpacity={0.7}>
+                        <View style={styles.emptyColumn}>
+                          <Ionicons name="person-add-outline" size={32} color={Colors.textMuted} />
+                          <Text style={styles.emptyColumnText}>Add a lead</Text>
+                        </View>
+                      </TouchableOpacity>
                     )}
                   </View>
                 </View>
@@ -406,6 +284,24 @@ export default function CRM() {
                   </View>
                 </View>
               </ScrollView>
+
+              {/* AI Coming Soon Card */}
+              <View style={styles.section}>
+                <GlassCard style={styles.aiComingSoonCard}>
+                  <View style={styles.aiComingSoonContent}>
+                    <View style={styles.aiComingSoonIcon}>
+                      <Ionicons name="sparkles" size={24} color={Colors.gold} />
+                    </View>
+                    <View style={styles.aiComingSoonText}>
+                      <Text style={styles.aiComingSoonTitle}>AI Optimization</Text>
+                      <Text style={styles.aiComingSoonSubtitle}>Coming Soon</Text>
+                    </View>
+                    <View style={styles.comingSoonBadge}>
+                      <Text style={styles.comingSoonBadgeText}>SOON</Text>
+                    </View>
+                  </View>
+                </GlassCard>
+              </View>
             </>
           ) : (
             <>
@@ -426,7 +322,7 @@ export default function CRM() {
                         <TaskItem
                           task={task}
                           onPress={() => handleTaskPress(task)}
-                          onAISuggest={() => handleAISuggestNote(task)}
+                          onToggle={() => handleToggleTask(task.id)}
                         />
                       </React.Fragment>
                     ))}
@@ -450,7 +346,7 @@ export default function CRM() {
                         <TaskItem
                           task={task}
                           onPress={() => handleTaskPress(task)}
-                          onAISuggest={() => handleAISuggestNote(task)}
+                          onToggle={() => handleToggleTask(task.id)}
                         />
                       </React.Fragment>
                     ))}
@@ -474,7 +370,7 @@ export default function CRM() {
                         <TaskItem
                           task={task}
                           onPress={() => handleTaskPress(task)}
-                          onAISuggest={() => handleAISuggestNote(task)}
+                          onToggle={() => handleToggleTask(task.id)}
                         />
                       </React.Fragment>
                     ))}
@@ -487,35 +383,37 @@ export default function CRM() {
                   <Ionicons name="checkmark-done-circle" size={48} color={Colors.mint} />
                   <Text style={styles.emptyStateTitle}>All caught up!</Text>
                   <Text style={styles.emptyStateText}>No pending tasks</Text>
+                  <TouchableOpacity
+                    onPress={handleAddTask}
+                    style={styles.addTaskButton}
+                  >
+                    <LinearGradient
+                      colors={[Colors.emerald, Colors.emeraldLight]}
+                      style={styles.addTaskGradient}
+                    >
+                      <Ionicons name="add" size={20} color={Colors.textPrimary} />
+                      <Text style={styles.addTaskText}>Add Task</Text>
+                    </LinearGradient>
+                  </TouchableOpacity>
                 </GlassCard>
               )}
 
-              {/* Quick AI Actions */}
+              {/* AI Coming Soon Card */}
               <View style={styles.section}>
-                <Text style={styles.sectionTitle}>Quick Actions</Text>
-                <TouchableOpacity
-                  onPress={() => {
-                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-                    router.push('/ai-assistant');
-                  }}
-                  activeOpacity={0.7}
-                >
-                  <GlassCard style={styles.aiActionCard}>
-                    <LinearGradient
-                      colors={[Colors.glassLight, 'transparent']}
-                      style={styles.aiActionGradient}
-                    >
-                      <View style={styles.aiActionIcon}>
-                        <Ionicons name="sparkles" size={24} color={Colors.gold} />
-                      </View>
-                      <View style={styles.aiActionContent}>
-                        <Text style={styles.aiActionTitle}>Draft Email with AI</Text>
-                        <Text style={styles.aiActionSubtitle}>Generate professional client emails</Text>
-                      </View>
-                      <Ionicons name="chevron-forward" size={20} color={Colors.textMuted} />
-                    </LinearGradient>
-                  </GlassCard>
-                </TouchableOpacity>
+                <GlassCard style={styles.aiComingSoonCard}>
+                  <View style={styles.aiComingSoonContent}>
+                    <View style={styles.aiComingSoonIcon}>
+                      <Ionicons name="sparkles" size={24} color={Colors.gold} />
+                    </View>
+                    <View style={styles.aiComingSoonText}>
+                      <Text style={styles.aiComingSoonTitle}>Draft Email with AI</Text>
+                      <Text style={styles.aiComingSoonSubtitle}>Generate professional emails</Text>
+                    </View>
+                    <View style={styles.comingSoonBadge}>
+                      <Text style={styles.comingSoonBadgeText}>SOON</Text>
+                    </View>
+                  </View>
+                </GlassCard>
               </View>
             </>
           )}
@@ -524,63 +422,19 @@ export default function CRM() {
         </ScrollView>
       </Animated.View>
 
-      {/* AI Suggestion Modal */}
-      <Modal
-        visible={showAISuggestionModal}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setShowAISuggestionModal(false)}
+      {/* Floating Action Button */}
+      <TouchableOpacity
+        style={styles.fab}
+        onPress={activeTab === 'pipeline' ? handleAddClient : handleAddTask}
+        activeOpacity={0.8}
       >
-        <View style={styles.modalOverlay}>
-          <GlassCard style={styles.modalContent}>
-            <View style={styles.modalHeader}>
-              <View style={styles.modalTitleRow}>
-                <Ionicons name="sparkles" size={20} color={Colors.gold} />
-                <Text style={styles.modalTitle}>AI Suggestion</Text>
-              </View>
-              <TouchableOpacity onPress={() => setShowAISuggestionModal(false)}>
-                <Ionicons name="close" size={24} color={Colors.textPrimary} />
-              </TouchableOpacity>
-            </View>
-
-            {selectedTask && (
-              <View style={styles.modalTaskInfo}>
-                <Text style={styles.modalTaskTitle}>{selectedTask.title}</Text>
-              </View>
-            )}
-
-            <View style={styles.suggestionContainer}>
-              {isAILoading ? (
-                <View style={styles.loadingContainer}>
-                  <ActivityIndicator color={Colors.mint} size="large" />
-                  <Text style={styles.loadingText}>Generating suggestion...</Text>
-                </View>
-              ) : (
-                <View style={styles.suggestionBox}>
-                  <Text style={styles.suggestionLabel}>Suggested Note:</Text>
-                  <Text style={styles.suggestionText}>{aiSuggestion}</Text>
-                </View>
-              )}
-            </View>
-
-            <TouchableOpacity
-              style={styles.useSuggestionButton}
-              onPress={() => {
-                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-                setShowAISuggestionModal(false);
-                router.push('/ai-assistant');
-              }}
-            >
-              <LinearGradient
-                colors={[Colors.emerald, Colors.emeraldLight]}
-                style={styles.useSuggestionGradient}
-              >
-                <Text style={styles.useSuggestionText}>Open AI Assistant</Text>
-              </LinearGradient>
-            </TouchableOpacity>
-          </GlassCard>
-        </View>
-      </Modal>
+        <LinearGradient
+          colors={[Colors.mint, Colors.emerald]}
+          style={styles.fabGradient}
+        >
+          <Ionicons name="add" size={32} color={Colors.textPrimary} />
+        </LinearGradient>
+      </TouchableOpacity>
     </LinearGradient>
   );
 }
@@ -626,10 +480,10 @@ const ClientCard: React.FC<ClientCardProps> = ({ client, onPress, isCompleted })
 interface TaskItemProps {
   task: Task;
   onPress: () => void;
-  onAISuggest: () => void;
+  onToggle: () => void;
 }
 
-const TaskItem: React.FC<TaskItemProps> = ({ task, onPress, onAISuggest }) => {
+const TaskItem: React.FC<TaskItemProps> = ({ task, onPress, onToggle }) => {
   const getPriorityColor = () => {
     switch (task.priority) {
       case 'high':
@@ -643,17 +497,21 @@ const TaskItem: React.FC<TaskItemProps> = ({ task, onPress, onAISuggest }) => {
 
   return (
     <View style={styles.taskItem}>
+      <TouchableOpacity onPress={onToggle} style={styles.checkbox} activeOpacity={0.7}>
+        <View style={[styles.checkboxInner, { borderColor: getPriorityColor() }]}>
+          {task.completed && (
+            <Ionicons name="checkmark" size={14} color={Colors.success} />
+          )}
+        </View>
+      </TouchableOpacity>
       <TouchableOpacity onPress={onPress} activeOpacity={0.7} style={styles.taskMainContent}>
         <View style={[styles.priorityIndicator, { backgroundColor: getPriorityColor() }]} />
         <View style={styles.taskInfo}>
-          <Text style={styles.taskTitle}>{task.title}</Text>
+          <Text style={[styles.taskTitle, task.completed && styles.taskTitleCompleted]}>{task.title}</Text>
           <Text style={styles.taskDescription} numberOfLines={1}>
             {task.description}
           </Text>
         </View>
-      </TouchableOpacity>
-      <TouchableOpacity onPress={onAISuggest} style={styles.aiSuggestButton} activeOpacity={0.7}>
-        <Ionicons name="sparkles" size={16} color={Colors.gold} />
       </TouchableOpacity>
       <TouchableOpacity onPress={onPress} activeOpacity={0.7}>
         <Ionicons name="chevron-forward" size={20} color={Colors.textMuted} />
@@ -685,7 +543,7 @@ const styles = StyleSheet.create({
     color: Colors.textMuted,
     marginTop: 2,
   },
-  aiButton: {
+  addButton: {
     width: 48,
     height: 48,
     borderRadius: BorderRadius.full,
@@ -907,6 +765,18 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: Spacing.md,
   },
+  checkbox: {
+    marginRight: Spacing.sm,
+  },
+  checkboxInner: {
+    width: 24,
+    height: 24,
+    borderRadius: 6,
+    borderWidth: 2,
+    backgroundColor: Colors.charcoalLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   taskMainContent: {
     flex: 1,
     flexDirection: 'row',
@@ -927,20 +797,13 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     marginBottom: 4,
   },
+  taskTitleCompleted: {
+    textDecorationLine: 'line-through',
+    color: Colors.textMuted,
+  },
   taskDescription: {
     ...Typography.caption,
     color: Colors.textSecondary,
-  },
-  aiSuggestButton: {
-    width: 32,
-    height: 32,
-    borderRadius: BorderRadius.full,
-    backgroundColor: Colors.glassDark,
-    borderWidth: 1,
-    borderColor: Colors.glassBorder,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: Spacing.sm,
   },
   divider: {
     height: 1,
@@ -962,119 +825,78 @@ const styles = StyleSheet.create({
     color: Colors.textMuted,
     marginTop: Spacing.xs,
   },
-  aiActionCard: {
+  addTaskButton: {
+    marginTop: Spacing.lg,
+    borderRadius: BorderRadius.md,
     overflow: 'hidden',
-    padding: 0,
   },
-  aiActionGradient: {
+  addTaskGradient: {
     flexDirection: 'row',
     alignItems: 'center',
-    padding: Spacing.md,
+    paddingVertical: Spacing.md,
+    paddingHorizontal: Spacing.lg,
+    gap: 8,
   },
-  aiActionIcon: {
+  addTaskText: {
+    ...Typography.button,
+    color: Colors.textPrimary,
+  },
+  aiComingSoonCard: {
+    borderColor: Colors.gold + '40',
+  },
+  aiComingSoonContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  aiComingSoonIcon: {
     width: 44,
     height: 44,
     borderRadius: BorderRadius.md,
-    backgroundColor: Colors.glassDark,
+    backgroundColor: Colors.gold + '15',
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: Spacing.md,
-    borderWidth: 1,
-    borderColor: Colors.glassBorder,
   },
-  aiActionContent: {
+  aiComingSoonText: {
     flex: 1,
   },
-  aiActionTitle: {
+  aiComingSoonTitle: {
     ...Typography.body,
     color: Colors.textPrimary,
     fontWeight: '600',
   },
-  aiActionSubtitle: {
+  aiComingSoonSubtitle: {
     ...Typography.caption,
     color: Colors.textMuted,
     marginTop: 2,
   },
-  // Modal styles
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.7)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: Spacing.md,
+  comingSoonBadge: {
+    backgroundColor: Colors.gold + '20',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: BorderRadius.full,
+    borderWidth: 1,
+    borderColor: Colors.gold + '40',
   },
-  modalContent: {
-    width: '100%',
-    maxWidth: 400,
-  },
-  modalHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: Spacing.md,
-  },
-  modalTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  modalTitle: {
-    ...Typography.h3,
-    color: Colors.textPrimary,
-  },
-  modalTaskInfo: {
-    backgroundColor: Colors.charcoalLight,
-    padding: Spacing.md,
-    borderRadius: BorderRadius.sm,
-    marginBottom: Spacing.md,
-  },
-  modalTaskTitle: {
-    ...Typography.body,
-    color: Colors.textPrimary,
-    fontWeight: '600',
-  },
-  suggestionContainer: {
-    minHeight: 120,
-  },
-  loadingContainer: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: Spacing.xl,
-  },
-  loadingText: {
-    ...Typography.body,
-    color: Colors.textSecondary,
-    marginTop: Spacing.md,
-  },
-  suggestionBox: {
-    backgroundColor: Colors.charcoalLight,
-    padding: Spacing.md,
-    borderRadius: BorderRadius.sm,
-    borderLeftWidth: 3,
-    borderLeftColor: Colors.mint,
-  },
-  suggestionLabel: {
+  comingSoonBadgeText: {
     ...Typography.caption,
-    color: Colors.mint,
-    marginBottom: Spacing.sm,
-    fontWeight: '600',
+    color: Colors.gold,
+    fontWeight: '700',
+    fontSize: 10,
   },
-  suggestionText: {
-    ...Typography.body,
-    color: Colors.textPrimary,
-    lineHeight: 22,
-  },
-  useSuggestionButton: {
-    marginTop: Spacing.md,
-    borderRadius: BorderRadius.md,
+  fab: {
+    position: 'absolute',
+    bottom: 100,
+    right: Spacing.lg,
+    borderRadius: BorderRadius.full,
     overflow: 'hidden',
+    ...Shadows.card,
   },
-  useSuggestionGradient: {
-    paddingVertical: Spacing.md,
+  fabGradient: {
+    width: 64,
+    height: 64,
+    borderRadius: BorderRadius.full,
     alignItems: 'center',
-  },
-  useSuggestionText: {
-    ...Typography.button,
-    color: Colors.textPrimary,
+    justifyContent: 'center',
   },
 });

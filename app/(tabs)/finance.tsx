@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useCallback } from 'react';
 import {
   View,
   Text,
@@ -6,46 +6,97 @@ import {
   ScrollView,
   Dimensions,
   TouchableOpacity,
+  Animated,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import * as Haptics from 'expo-haptics';
-import Svg, { Circle, Rect, Text as SvgText } from 'react-native-svg';
+import Svg, { Rect, Text as SvgText, Circle } from 'react-native-svg';
 import { GlassCard } from '../../components/GlassCard';
 import { Colors, Spacing, Typography, BorderRadius, Shadows } from '../../constants/theme';
-import { loadTransactions } from '../../utils/storage';
+import { useApp } from '../../context/AppContext';
 
 const { width } = Dimensions.get('window');
 const CHART_WIDTH = width - Spacing.md * 4;
 
 export default function Finance() {
-  const [monthlyData] = useState([
-    { month: 'Jan', income: 250, expense: 150 },
-    { month: 'Feb', income: 200, expense: 120 },
-    { month: 'Mar', income: 300, expense: 180 },
-    { month: 'Apr', income: 280, expense: 160 },
-    { month: 'May', income: 350, expense: 200 },
-    { month: 'Jun', income: 320, expense: 180 },
-  ]);
+  const {
+    getCategorySpending,
+    getMonthlyData,
+    getRecentTransactions,
+    getMonthlyIncome,
+    getMonthlySpend,
+    refreshData,
+  } = useApp();
 
-  const [categoryData] = useState([
-    { category: 'Food', amount: 450, percentage: 23, color: Colors.emerald },
-    { category: 'Transport', amount: 300, percentage: 15, color: Colors.mint },
-    { category: 'Rent', amount: 800, percentage: 40, color: Colors.emeraldLight },
-    { category: 'Others', amount: 400, percentage: 20, color: Colors.mintLight },
-  ]);
+  const [fadeAnim] = React.useState(new Animated.Value(0));
+
+  useFocusEffect(
+    useCallback(() => {
+      refreshData();
+      Animated.timing(fadeAnim, {
+        toValue: 1,
+        duration: 400,
+        useNativeDriver: true,
+      }).start();
+    }, [])
+  );
+
+  const monthlyData = getMonthlyData();
+  const categoryData = getCategorySpending();
+  const recentTransactions = getRecentTransactions(6);
+  const monthlyIncome = getMonthlyIncome();
+  const monthlyExpense = getMonthlySpend();
+
+  // Calculate total for category spending
+  const totalSpending = categoryData.reduce((sum, item) => sum + item.amount, 0);
 
   const handleAddTransaction = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     router.push('/transaction-logger');
   };
 
+  const getTransactionIcon = (category: string): string => {
+    const iconMap: Record<string, string> = {
+      Food: 'restaurant',
+      Transport: 'car',
+      Shopping: 'cart',
+      Entertainment: 'game-controller',
+      Bills: 'receipt',
+      Health: 'medical',
+      Salary: 'cash',
+      Freelance: 'briefcase',
+      Investment: 'trending-up',
+      Gift: 'gift',
+      Other: 'ellipsis-horizontal',
+    };
+    return iconMap[category] || 'ellipsis-horizontal';
+  };
+
+  const getIconColor = (category: string): string => {
+    const colorMap: Record<string, string> = {
+      Food: Colors.emerald,
+      Transport: Colors.mint,
+      Shopping: Colors.warning,
+      Entertainment: Colors.danger,
+      Bills: Colors.emeraldLight,
+      Health: Colors.mintLight,
+      Salary: Colors.success,
+      Freelance: Colors.mint,
+      Investment: Colors.emerald,
+      Gift: Colors.gold,
+      Other: Colors.mintPale,
+    };
+    return colorMap[category] || Colors.mint;
+  };
+
   return (
     <LinearGradient colors={[Colors.darkCharcoal, Colors.charcoal]} style={styles.container}>
-      <ScrollView
+      <Animated.ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.scrollContent}
+        style={{ opacity: fadeAnim }}
       >
         {/* Header */}
         <View style={styles.header}>
@@ -57,11 +108,40 @@ export default function Finance() {
           </TouchableOpacity>
         </View>
 
+        {/* Summary Cards */}
+        <View style={styles.summaryRow}>
+          <GlassCard style={styles.summaryCard}>
+            <View style={styles.summaryIcon}>
+              <Ionicons name="trending-up" size={20} color={Colors.success} />
+            </View>
+            <Text style={styles.summaryLabel}>Income</Text>
+            <Text style={[styles.summaryValue, { color: Colors.success }]}>
+              ${monthlyIncome.toLocaleString('en-US', { maximumFractionDigits: 0 })}
+            </Text>
+          </GlassCard>
+          <GlassCard style={styles.summaryCard}>
+            <View style={styles.summaryIcon}>
+              <Ionicons name="trending-down" size={20} color={Colors.danger} />
+            </View>
+            <Text style={styles.summaryLabel}>Expense</Text>
+            <Text style={[styles.summaryValue, { color: Colors.danger }]}>
+              ${monthlyExpense.toLocaleString('en-US', { maximumFractionDigits: 0 })}
+            </Text>
+          </GlassCard>
+        </View>
+
         {/* Income vs Expense Chart */}
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Income vs. Expense</Text>
           <GlassCard>
-            <BarChart data={monthlyData} />
+            {monthlyData.some(d => d.income > 0 || d.expense > 0) ? (
+              <BarChart data={monthlyData} />
+            ) : (
+              <View style={styles.emptyChart}>
+                <Ionicons name="bar-chart-outline" size={48} color={Colors.textMuted} />
+                <Text style={styles.emptyChartText}>Add transactions to see chart</Text>
+              </View>
+            )}
           </GlassCard>
         </View>
 
@@ -69,19 +149,28 @@ export default function Finance() {
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Spending by Category</Text>
           <GlassCard>
-            <DonutChart data={categoryData} />
-            <View style={styles.legendContainer}>
-              {categoryData.map((item, index) => (
-                <View key={index} style={styles.legendItem}>
-                  <View style={[styles.legendColor, { backgroundColor: item.color }]} />
-                  <View style={styles.legendText}>
-                    <Text style={styles.legendCategory}>{item.category}</Text>
-                    <Text style={styles.legendPercentage}>{item.percentage}%</Text>
-                  </View>
-                  <Text style={styles.legendAmount}>${item.amount}</Text>
+            {categoryData.length > 0 ? (
+              <>
+                <DonutChart data={categoryData} total={totalSpending} />
+                <View style={styles.legendContainer}>
+                  {categoryData.map((item, index) => (
+                    <View key={index} style={styles.legendItem}>
+                      <View style={[styles.legendColor, { backgroundColor: item.color }]} />
+                      <View style={styles.legendText}>
+                        <Text style={styles.legendCategory}>{item.category}</Text>
+                        <Text style={styles.legendPercentage}>{item.percentage}%</Text>
+                      </View>
+                      <Text style={styles.legendAmount}>${item.amount.toLocaleString()}</Text>
+                    </View>
+                  ))}
                 </View>
-              ))}
-            </View>
+              </>
+            ) : (
+              <View style={styles.emptyChart}>
+                <Ionicons name="pie-chart-outline" size={48} color={Colors.textMuted} />
+                <Text style={styles.emptyChartText}>No spending data yet</Text>
+              </View>
+            )}
           </GlassCard>
         </View>
 
@@ -89,46 +178,36 @@ export default function Finance() {
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Recent Transactions</Text>
           <GlassCard>
-            <TransactionItem
-              icon="cafe"
-              iconBg={Colors.emerald}
-              title="Starbucks"
-              subtitle="Coffee"
-              amount="-$12.50"
-              color={Colors.danger}
-            />
-            <View style={styles.divider} />
-            <TransactionItem
-              icon="receipt"
-              iconBg={Colors.mint}
-              title="Client Invoice"
-              subtitle="Income"
-              amount="+$1,500.00"
-              color={Colors.success}
-            />
-            <View style={styles.divider} />
-            <TransactionItem
-              icon="cart"
-              iconBg={Colors.warning}
-              title="Amazon"
-              subtitle="Shopping"
-              amount="-$89.99"
-              color={Colors.danger}
-            />
-            <View style={styles.divider} />
-            <TransactionItem
-              icon="car"
-              iconBg={Colors.emeraldLight}
-              title="Uber"
-              subtitle="Transport"
-              amount="-$24.00"
-              color={Colors.danger}
-            />
+            {recentTransactions.length > 0 ? (
+              recentTransactions.map((transaction, index) => (
+                <React.Fragment key={transaction.id}>
+                  {index > 0 && <View style={styles.divider} />}
+                  <TransactionItem
+                    icon={getTransactionIcon(transaction.category)}
+                    iconBg={getIconColor(transaction.category)}
+                    title={transaction.description || transaction.category}
+                    subtitle={transaction.category}
+                    amount={
+                      transaction.type === 'expense'
+                        ? `-$${transaction.amount.toFixed(2)}`
+                        : `+$${transaction.amount.toFixed(2)}`
+                    }
+                    color={transaction.type === 'expense' ? Colors.danger : Colors.success}
+                  />
+                </React.Fragment>
+              ))
+            ) : (
+              <View style={styles.emptyState}>
+                <Ionicons name="receipt-outline" size={48} color={Colors.textMuted} />
+                <Text style={styles.emptyStateTitle}>No transactions yet</Text>
+                <Text style={styles.emptyStateText}>Tap the + button to add your first transaction</Text>
+              </View>
+            )}
           </GlassCard>
         </View>
 
         <View style={{ height: 100 }} />
-      </ScrollView>
+      </Animated.ScrollView>
 
       {/* Floating Action Button */}
       <TouchableOpacity
@@ -152,9 +231,9 @@ interface BarChartProps {
 }
 
 const BarChart: React.FC<BarChartProps> = ({ data }) => {
-  const maxValue = Math.max(...data.flatMap(d => [d.income, d.expense]));
+  const maxValue = Math.max(...data.flatMap(d => [d.income, d.expense]), 1);
   const chartHeight = 200;
-  const barWidth = (CHART_WIDTH - 100) / (data.length * 2);
+  const barWidth = (CHART_WIDTH - 100) / (data.length * 2.5);
 
   return (
     <View style={styles.chartContainer}>
@@ -170,9 +249,9 @@ const BarChart: React.FC<BarChartProps> = ({ data }) => {
       </View>
       <Svg width={CHART_WIDTH - 32} height={chartHeight + 30}>
         {data.map((item, index) => {
-          const x = index * barWidth * 2.5;
-          const incomeHeight = (item.income / maxValue) * chartHeight;
-          const expenseHeight = (item.expense / maxValue) * chartHeight;
+          const x = index * barWidth * 2.5 + 10;
+          const incomeHeight = Math.max((item.income / maxValue) * chartHeight, 4);
+          const expenseHeight = Math.max((item.expense / maxValue) * chartHeight, 4);
 
           return (
             <React.Fragment key={index}>
@@ -210,10 +289,11 @@ const BarChart: React.FC<BarChartProps> = ({ data }) => {
 };
 
 interface DonutChartProps {
-  data: Array<{ category: string; percentage: number; color: string }>;
+  data: Array<{ category: string; percentage: number; color: string; amount: number }>;
+  total: number;
 }
 
-const DonutChart: React.FC<DonutChartProps> = ({ data }) => {
+const DonutChart: React.FC<DonutChartProps> = ({ data, total }) => {
   const size = 180;
   const strokeWidth = 30;
   const radius = (size - strokeWidth) / 2;
@@ -221,31 +301,15 @@ const DonutChart: React.FC<DonutChartProps> = ({ data }) => {
   const centerX = size / 2;
   const centerY = size / 2;
 
-  let currentAngle = -90;
+  let cumulativeOffset = 0;
 
   return (
     <View style={styles.donutContainer}>
       <Svg width={size} height={size}>
         {data.map((item, index) => {
-          const angle = (item.percentage / 100) * 360;
-          const startAngle = (currentAngle * Math.PI) / 180;
-          const endAngle = ((currentAngle + angle) * Math.PI) / 180;
-
-          const x1 = centerX + radius * Math.cos(startAngle);
-          const y1 = centerY + radius * Math.sin(startAngle);
-          const x2 = centerX + radius * Math.cos(endAngle);
-          const y2 = centerY + radius * Math.sin(endAngle);
-
-          const largeArcFlag = angle > 180 ? 1 : 0;
-
-          const pathData = [
-            `M ${centerX} ${centerY}`,
-            `L ${x1} ${y1}`,
-            `A ${radius} ${radius} 0 ${largeArcFlag} 1 ${x2} ${y2}`,
-            'Z',
-          ].join(' ');
-
-          currentAngle += angle;
+          const strokeDasharray = (item.percentage / 100) * circumference;
+          const strokeDashoffset = -cumulativeOffset;
+          cumulativeOffset += strokeDasharray;
 
           return (
             <Circle
@@ -256,8 +320,10 @@ const DonutChart: React.FC<DonutChartProps> = ({ data }) => {
               stroke={item.color}
               strokeWidth={strokeWidth}
               fill="none"
-              strokeDasharray={`${(item.percentage / 100) * circumference} ${circumference}`}
-              strokeDashoffset={-((currentAngle - angle - 90) / 360) * circumference}
+              strokeDasharray={`${strokeDasharray} ${circumference}`}
+              strokeDashoffset={strokeDashoffset}
+              rotation={-90}
+              origin={`${centerX}, ${centerY}`}
             />
           );
         })}
@@ -265,7 +331,7 @@ const DonutChart: React.FC<DonutChartProps> = ({ data }) => {
       </Svg>
       <View style={styles.donutCenter}>
         <Text style={styles.donutCenterText}>Total</Text>
-        <Text style={styles.donutCenterAmount}>$1,950</Text>
+        <Text style={styles.donutCenterAmount}>${total.toLocaleString()}</Text>
       </View>
     </View>
   );
@@ -294,7 +360,7 @@ const TransactionItem: React.FC<TransactionItemProps> = ({
         <Ionicons name={icon as any} size={24} color={Colors.textPrimary} />
       </View>
       <View style={styles.transactionInfo}>
-        <Text style={styles.transactionTitle}>{title}</Text>
+        <Text style={styles.transactionTitle} numberOfLines={1}>{title}</Text>
         <Text style={styles.transactionSubtitle}>{subtitle}</Text>
       </View>
       <Text style={[styles.transactionAmount, { color }]}>{amount}</Text>
@@ -330,6 +396,34 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Colors.glassBorder,
   },
+  summaryRow: {
+    flexDirection: 'row',
+    gap: Spacing.md,
+    marginBottom: Spacing.lg,
+  },
+  summaryCard: {
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: Spacing.md,
+  },
+  summaryIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: BorderRadius.full,
+    backgroundColor: Colors.glassDark,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: Spacing.sm,
+  },
+  summaryLabel: {
+    ...Typography.caption,
+    color: Colors.textMuted,
+    marginBottom: 4,
+  },
+  summaryValue: {
+    ...Typography.h3,
+    fontWeight: '700',
+  },
   section: {
     marginBottom: Spacing.lg,
   },
@@ -360,6 +454,15 @@ const styles = StyleSheet.create({
   chartLegendText: {
     ...Typography.caption,
     color: Colors.textSecondary,
+  },
+  emptyChart: {
+    alignItems: 'center',
+    paddingVertical: Spacing.xl,
+  },
+  emptyChartText: {
+    ...Typography.body,
+    color: Colors.textMuted,
+    marginTop: Spacing.md,
   },
   donutContainer: {
     alignItems: 'center',
@@ -447,6 +550,22 @@ const styles = StyleSheet.create({
     height: 1,
     backgroundColor: Colors.glassBorder,
     marginVertical: Spacing.sm,
+  },
+  emptyState: {
+    alignItems: 'center',
+    paddingVertical: Spacing.xl,
+  },
+  emptyStateTitle: {
+    ...Typography.body,
+    color: Colors.textPrimary,
+    fontWeight: '600',
+    marginTop: Spacing.md,
+  },
+  emptyStateText: {
+    ...Typography.caption,
+    color: Colors.textMuted,
+    marginTop: Spacing.xs,
+    textAlign: 'center',
   },
   fab: {
     position: 'absolute',
